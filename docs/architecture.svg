@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">HandOverDesk architecture</title>
+  <desc id="desc">React frontend connects to FastAPI. FastAPI serves direct application services and an eight-agent CrewAI crew. Services use repositories that select local SQLite or Turso libSQL, including FTS5 knowledge search.</desc>
+  <defs>
+    <style>
+      .bg{fill:#f7f9fc}.ink{fill:#17233b}.muted{fill:#52627d}.line{stroke:#9eacc3;stroke-width:2;fill:none}.box{fill:#fff;stroke:#cbd5e3;stroke-width:2}.blue{fill:#e8f1ff;stroke:#82a9ee;stroke-width:2}.green{fill:#e8f7f0;stroke:#75bd95;stroke-width:2}.purple{fill:#f1ecfc;stroke:#a795d9;stroke-width:2}.pill{fill:#fff;stroke:#cbd5e3;stroke-width:1.5}.title{font:700 28px system-ui,sans-serif}.section{font:700 18px system-ui,sans-serif}.body{font:500 14px system-ui,sans-serif}.small{font:500 12px system-ui,sans-serif}
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7487a4"/></marker>
+  </defs>
+  <rect class="bg" width="1200" height="760"/>
+  <text x="54" y="58" class="title ink">HandOverDesk</text>
+  <text x="54" y="82" class="body muted">Incident lifecycle, RCA, analytics, and engineering knowledge</text>
+
+  <rect x="55" y="117" width="245" height="114" rx="16" class="blue"/>
+  <text x="78" y="152" class="section ink">React frontend</text>
+  <text x="78" y="177" class="body muted">Vite · TypeScript</text>
+  <text x="78" y="202" class="small muted">Forms · Search · Tracker · Chat</text>
+
+  <rect x="365" y="117" width="300" height="114" rx="16" class="box"/>
+  <text x="389" y="152" class="section ink">FastAPI</text>
+  <text x="389" y="177" class="body muted">Authentication · Validation · REST</text>
+  <text x="389" y="202" class="small muted">/api/v1 · verified actor context</text>
+  <path d="M300 174 H365" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="745" y="117" width="398" height="114" rx="16" class="purple"/>
+  <text x="770" y="152" class="section ink">CrewAI hierarchical crew</text>
+  <text x="770" y="177" class="body muted">Supervisor manager routes to 7 specialists</text>
+  <text x="770" y="202" class="small muted">Typed tools only · no direct SQL</text>
+  <path d="M665 174 H745" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="745" y="257" width="398" height="166" rx="16" class="box"/>
+  <text x="770" y="288" class="section ink">Specialist agents</text>
+  <rect x="770" y="306" width="112" height="34" rx="9" class="pill"/><text x="782" y="328" class="small ink">Creation</text>
+  <rect x="894" y="306" width="112" height="34" rx="9" class="pill"/><text x="906" y="328" class="small ink">Retrieval</text>
+  <rect x="1018" y="306" width="101" height="34" rx="9" class="pill"/><text x="1030" y="328" class="small ink">Assignment</text>
+  <rect x="770" y="351" width="112" height="34" rx="9" class="pill"/><text x="782" y="373" class="small ink">RCA</text>
+  <rect x="894" y="351" width="112" height="34" rx="9" class="pill"/><text x="906" y="373" class="small ink">Update</text>
+  <rect x="1018" y="351" width="101" height="34" rx="9" class="pill"/><text x="1030" y="373" class="small ink">Tracker</text>
+  <rect x="770" y="393" width="112" height="24" rx="9" class="pill"/><text x="782" y="409" class="small ink">Knowledge</text>
+  <path d="M944 231 V257" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="365" y="295" width="300" height="150" rx="16" class="green"/>
+  <text x="389" y="330" class="section ink">Application services</text>
+  <text x="389" y="357" class="body muted">Incident · Assignment · RCA</text>
+  <text x="389" y="381" class="body muted">Audit · Tracker · Knowledge</text>
+  <text x="389" y="414" class="small muted">Policy + transaction boundaries</text>
+  <path d="M515 231 V295" class="line" marker-end="url(#arrow)"/>
+  <path d="M745 374 H665" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="365" y="505" width="300" height="83" rx="16" class="box"/>
+  <text x="389" y="538" class="section ink">Repository + DB adapter</text>
+  <text x="389" y="562" class="small muted">Parameterized SQL · shared migrations</text>
+  <path d="M515 445 V505" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="115" y="642" width="360" height="82" rx="16" class="box"/>
+  <text x="139" y="674" class="section ink">Local SQLite</text>
+  <text x="139" y="699" class="body muted">Development and tests · FTS5</text>
+  <rect x="725" y="642" width="360" height="82" rx="16" class="box"/>
+  <text x="749" y="674" class="section ink">Turso libSQL</text>
+  <text x="749" y="699" class="body muted">Production · remote database · FTS5</text>
+  <path d="M475 588 V611 H295 V642" class="line" marker-end="url(#arrow)"/>
+  <path d="M555 588 V611 H905 V642" class="line" marker-end="url(#arrow)"/>
+  <text x="490" y="632" class="small muted">environment selects one</text>
+</svg>
