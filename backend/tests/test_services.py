@@ -2,6 +2,7 @@ import os
 import sqlite3
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -25,6 +26,8 @@ class ServiceTests(unittest.TestCase):
 
     def test_connection_configuration(self):
         self.assertIsInstance(self.db, sqlite3.Connection)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            self.assertEqual(pool.submit(lambda: self.db.execute("SELECT 1").fetchone()[0]).result(), 1)
         initialize_schema(self.db)
         self.assertEqual(self.db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 2)
         with patch.dict(os.environ, {"TURSO_DATABASE_URL": "libsql://example", "TURSO_AUTH_TOKEN": ""}):

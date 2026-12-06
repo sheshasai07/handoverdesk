@@ -21,7 +21,8 @@ def connect():
         path = os.getenv("DATABASE_PATH", "./data/handoverdesk.db")
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(path)
+        # A request-scoped connection may cross FastAPI's dependency/endpoint threads.
+        connection = sqlite3.connect(path, check_same_thread=False)
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 

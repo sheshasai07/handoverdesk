@@ -7,11 +7,12 @@ name = "handoverdesk-backend"
 version = "0.1.0"
 description = "HandOverDesk database and deterministic services"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "PyJWT>=2,<3"]
 
 [project.optional-dependencies]
 turso = ["libsql"]
 agents = ["crewai>=1.15.50,<2"]
+test = ["httpx>=0.27,<1"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
