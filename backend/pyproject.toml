@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "handoverdesk-backend"
+version = "0.1.0"
+description = "HandOverDesk database and deterministic services"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+turso = ["libsql"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
