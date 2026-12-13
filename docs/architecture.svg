@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
   <title id="title">HandOverDesk architecture</title>
-  <desc id="desc">React frontend connects to FastAPI. FastAPI serves direct application services and an eight-agent CrewAI crew. Services use repositories that select local SQLite or Turso libSQL, including FTS5 knowledge search.</desc>
+  <desc id="desc">React frontend connects to FastAPI. FastAPI routes sections directly to services and Chat to a Supervisor and seven CrewAI specialists. Services use repositories backed by remote Turso libSQL in development and production, including FTS5 knowledge search. Tests use isolated in-memory SQLite.</desc>
   <defs>
     <style>
       .bg{fill:#f7f9fc}.ink{fill:#17233b}.muted{fill:#52627d}.line{stroke:#9eacc3;stroke-width:2;fill:none}.box{fill:#fff;stroke:#cbd5e3;stroke-width:2}.blue{fill:#e8f1ff;stroke:#82a9ee;stroke-width:2}.green{fill:#e8f7f0;stroke:#75bd95;stroke-width:2}.purple{fill:#f1ecfc;stroke:#a795d9;stroke-width:2}.pill{fill:#fff;stroke:#cbd5e3;stroke-width:1.5}.title{font:700 28px system-ui,sans-serif}.section{font:700 18px system-ui,sans-serif}.body{font:500 14px system-ui,sans-serif}.small{font:500 12px system-ui,sans-serif}
@@ -14,22 +14,22 @@
   <rect x="55" y="117" width="245" height="114" rx="16" class="blue"/>
   <text x="78" y="152" class="section ink">React frontend</text>
   <text x="78" y="177" class="body muted">Vite · TypeScript</text>
-  <text x="78" y="202" class="small muted">Forms · Search · Tracker · Chat</text>
+  <text x="78" y="202" class="small muted">Chat · Seven modules · Admin access</text>
 
   <rect x="365" y="117" width="300" height="114" rx="16" class="box"/>
   <text x="389" y="152" class="section ink">FastAPI</text>
-  <text x="389" y="177" class="body muted">Authentication · Validation · REST</text>
+  <text x="389" y="177" class="body muted">Auth · Direct REST + Chat SSE</text>
   <text x="389" y="202" class="small muted">/api/v1 · verified actor context</text>
   <path d="M300 174 H365" class="line" marker-end="url(#arrow)"/>
 
   <rect x="745" y="117" width="398" height="114" rx="16" class="purple"/>
-  <text x="770" y="152" class="section ink">CrewAI hierarchical crew</text>
-  <text x="770" y="177" class="body muted">Supervisor manager routes to 7 specialists</text>
-  <text x="770" y="202" class="small muted">Typed tools only · no direct SQL</text>
+  <text x="770" y="152" class="section ink">Chat: Supervisor + CrewAI</text>
+  <text x="770" y="177" class="body muted">OpenRouter streaming · session history</text>
+  <text x="770" y="202" class="small muted">One scoped CRUD tool per agent</text>
   <path d="M665 174 H745" class="line" marker-end="url(#arrow)"/>
 
   <rect x="745" y="257" width="398" height="166" rx="16" class="box"/>
-  <text x="770" y="288" class="section ink">Specialist agents</text>
+  <text x="770" y="288" class="section ink">Selected chat specialists</text>
   <rect x="770" y="306" width="112" height="34" rx="9" class="pill"/><text x="782" y="328" class="small ink">Creation</text>
   <rect x="894" y="306" width="112" height="34" rx="9" class="pill"/><text x="906" y="328" class="small ink">Retrieval</text>
   <rect x="1018" y="306" width="101" height="34" rx="9" class="pill"/><text x="1030" y="328" class="small ink">Assignment</text>
@@ -43,7 +43,7 @@
   <text x="389" y="330" class="section ink">Application services</text>
   <text x="389" y="357" class="body muted">Incident · Assignment · RCA</text>
   <text x="389" y="381" class="body muted">Audit · Tracker · Knowledge</text>
-  <text x="389" y="414" class="small muted">Policy + transaction boundaries</text>
+  <text x="389" y="414" class="small muted">Sections call here directly · shared policy</text>
   <path d="M515 231 V295" class="line" marker-end="url(#arrow)"/>
   <path d="M745 374 H665" class="line" marker-end="url(#arrow)"/>
 
@@ -53,12 +53,12 @@
   <path d="M515 445 V505" class="line" marker-end="url(#arrow)"/>
 
   <rect x="115" y="642" width="360" height="82" rx="16" class="box"/>
-  <text x="139" y="674" class="section ink">Local SQLite</text>
-  <text x="139" y="699" class="body muted">Development and tests · FTS5</text>
+  <text x="139" y="674" class="section ink">In-memory SQLite</text>
+  <text x="139" y="699" class="body muted">Isolated tests only · FTS5</text>
   <rect x="725" y="642" width="360" height="82" rx="16" class="box"/>
   <text x="749" y="674" class="section ink">Turso libSQL</text>
-  <text x="749" y="699" class="body muted">Production · remote database · FTS5</text>
+  <text x="749" y="699" class="body muted">Development + production · FTS5</text>
   <path d="M475 588 V611 H295 V642" class="line" marker-end="url(#arrow)"/>
   <path d="M555 588 V611 H905 V642" class="line" marker-end="url(#arrow)"/>
-  <text x="490" y="632" class="small muted">environment selects one</text>
+  <text x="490" y="632" class="small muted">Turso required by app</text>
 </svg>
