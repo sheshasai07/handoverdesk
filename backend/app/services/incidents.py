@@ -134,17 +134,28 @@ def create_incident(connection, actor_id, headline, details, department_codes, p
                 raise Conflict("Incident submission ID is already in use")
             return _snapshot(connection, previous[0])
     timestamp = now()
-    with transaction(connection):
-        codes = sorted(set((departments(connection, department_codes) if department_codes else []) + _custom_departments(connection, custom_departments or [])))
-        if not codes:
-            raise ValueError("At least one responsible department is required")
-        number = "INC-" + secrets.token_hex(6).upper()
-        cursor = connection.execute("INSERT INTO incidents(incident_number,request_id,headline,details,priority,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)", (number, request_id, headline, details, priority, actor_id, timestamp, timestamp))
-        incident_id = cursor.lastrowid
-        for code in codes:
-            connection.execute("INSERT INTO incident_departments VALUES(?,?)", (incident_id, code))
-        result = _snapshot(connection, incident_id)
-        _event(connection, incident_id, "created", actor_id, None, result, timestamp)
+    try:
+        with transaction(connection):
+            codes = sorted(set((departments(connection, department_codes) if department_codes else []) + _custom_departments(connection, custom_departments or [])))
+            if not codes:
+                raise ValueError("At least one responsible department is required")
+            number = "INC-" + secrets.token_hex(6).upper()
+            cursor = connection.execute("INSERT INTO incidents(incident_number,request_id,headline,details,priority,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)", (number, request_id, headline, details, priority, actor_id, timestamp, timestamp))
+            incident_id = cursor.lastrowid
+            for code in codes:
+                connection.execute("INSERT INTO incident_departments VALUES(?,?)", (incident_id, code))
+            result = _snapshot(connection, incident_id)
+            _event(connection, incident_id, "created", actor_id, None, result, timestamp)
+    except Exception as exc:
+        if request_id is None:
+            raise
+        # A concurrent submission may have claimed the same key after the first read.
+        previous = connection.execute("SELECT id,created_by FROM incidents WHERE request_id=?", (request_id,)).fetchone()
+        if previous is None:
+            raise
+        if previous[1] != actor_id:
+            raise Conflict("Incident submission ID is already in use") from exc
+        return _snapshot(connection, previous[0])
     return result
 
 

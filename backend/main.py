@@ -143,9 +143,8 @@ def create_app() -> FastAPI:
     @api.exception_handler(RequestValidationError)
     async def request_error(request: Request, exc: RequestValidationError):
         errors = exc.errors()
-        if request.url.path.endswith("/knowledge/uploads") or request.url.path in ("/api/chat", "/api/v1/assistant/queries"):
-            for item in errors:
-                item.pop("input", None)
+        for item in errors:
+            item.pop("input", None)
         return error(422, "validation_error", "Invalid request", {"errors": jsonable_encoder(errors)})
 
     @api.exception_handler(incidents.NotFound)
