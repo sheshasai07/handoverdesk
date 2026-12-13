@@ -58,7 +58,7 @@ The build type-checks the client and writes `frontend/dist/`. For separate produ
 
 ## Verification
 
-Database verification must use isolated `sqlite3.connect(":memory:")` with Turso credentials overridden to empty. Never point verification scripts at a database file or live Turso. The repository contains no test files, as requested. See [backend notes](backend/README.md), [frontend notes](frontend/README.md), and [architecture](docs/PLAN.md).
+Backend service tests use isolated `sqlite3.connect(":memory:")` connections with Turso credentials overridden to empty. From `backend/`, run `python -m pip install -e ".[test]"` followed by `python -m pytest tests`. Never point tests at a database file or live Turso. See [backend notes](backend/README.md), [frontend notes](frontend/README.md), and [architecture](docs/PLAN.md).
 
 ## Browse and upload knowledge
 

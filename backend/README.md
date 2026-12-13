@@ -27,7 +27,7 @@ Configure the remote `TURSO_DATABASE_URL=libsql://...`, `TURSO_AUTH_TOKEN`, `AUT
 
 No raw SQL, arbitrary agent name, prompt, provider reasoning, or bearer-token entry is accepted as a workflow form. Successful writes return canonical database records. Version conflicts return 409; invalid forms return 422; unauthorized edits return 403. Form UUID request IDs prevent repeated incident submissions from duplicating records.
 
-Historical SQL migrations and access-request records remain intact. Verification uses `:memory:` SQLite only, with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` explicitly empty; never use a file or live Turso for checks. No test files are retained.
+Historical SQL migrations and access-request records remain intact. Run service tests from `backend/` with `python -m pip install -e ".[test]"` and `python -m pytest tests`. The pytest fixture uses `:memory:` SQLite only, with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` explicitly empty; never use a file or live Turso for checks.
 
 ## Uploaded knowledge bases
 

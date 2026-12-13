@@ -15,12 +15,13 @@ HandOverDesk has a FastAPI backend and a React/Vite/TypeScript frontend. Direct 
 - `backend/app/services/`: incident, tracker, knowledge/document, and admin rules and database queries.
 - `backend/app/db/`: Turso connection, connection pool, schema initialization, and explicit seed commands.
 - `backend/migrations/`: ordered SQL migrations, including FTS5 and knowledge attachments.
+- `backend/tests/`: isolated pytest service tests using fresh `:memory:` SQLite connections.
 - `frontend/src/api/client.ts`: typed browser API client.
 - `frontend/src/components/`: shared UI and login screen.
 - `frontend/src/features/`: Chat, incident sections, tracker, knowledge, and admin UI.
 - `frontend/src/App.tsx`, `main.tsx`, and `styles.css`: app shell, entry point, and styling.
 
-There is currently no `backend/tests/` or `frontend/tests/` directory, backend repository layer, or frontend pages directory.
+There is currently no `frontend/tests/` directory, backend repository layer, or frontend pages directory.
 
 ## Run and build commands
 
@@ -29,6 +30,7 @@ From `backend/`, install Python 3.11+ dependencies with `python -m pip install -
 - `python -m app.db.init_db`: apply pending migrations to the configured Turso database. API startup also applies them.
 - `python -m app.db.seed_users`: explicitly create the PoC demo accounts in Turso; startup does not seed them.
 - `uvicorn main:app --reload`: run the API from `backend/` on port 8000.
+- `python -m pip install -e ".[test]"` then `python -m pytest tests`: run backend tests with isolated in-memory SQLite.
 
 From `frontend/`, use Node.js 22+:
 
@@ -37,7 +39,7 @@ From `frontend/`, use Node.js 22+:
 - `npm run build`: type-check and build `dist/`.
 - `npm run preview`: preview the built frontend.
 
-The frontend must use `VITE_API_BASE_URL` at build time when hosted separately from the API. There is currently no `npm test` script or retained backend test suite. See the root, backend, and frontend READMEs for setup details.
+The frontend must use `VITE_API_BASE_URL` at build time when hosted separately from the API. There is currently no `npm test` script or frontend test suite. See the root, backend, and frontend READMEs for setup details.
 
 ## Strict rules
 
