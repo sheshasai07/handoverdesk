@@ -1,6 +1,8 @@
 """HandOverDesk HTTP API. Run from backend/ with: uvicorn main:app --reload."""
 
 import os
+from time import perf_counter
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -9,103 +11,45 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.agents import run_prompt
+from app.agents.models import ChatRequest
+from app.api.models import LoginBody, IncidentCreate, IncidentClaim, IncidentUpdate, IncidentClose, KnowledgeCreate, KnowledgeUpdate, KnowledgeRequest, KnowledgeUpload
+from app.auth.login import login as password_login
 from app.db.connection import connect, initialize_schema
-from app.services import incidents, knowledge, tracker
+from app.db.pool import ConnectionPool
+from app.services import incidents, knowledge, tracker, admin
 from app.services.common import actor, row, rows
 
 
-class StrictBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class JsonCompressionMiddleware(GZipMiddleware):
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/api/") and not scope["path"].endswith("/file") and scope["path"] not in ("/api/chat", "/api/v1/assistant/queries"):
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
 
 
-class IncidentCreate(StrictBody):
-    headline: str
-    details: str
-    department_codes: list[str]
+IncidentModule = Literal["creation", "retrieval", "assignment", "rca", "updates"]
 
 
-class IncidentClaim(StrictBody):
-    owner_user_id: str
-    team_user_ids: list[str]
-    version: int
-
-
-class IncidentUpdate(StrictBody):
-    version: int
-    reason: str
-    headline: str | None = None
-    details: str | None = None
-    department_codes: list[str] | None = None
-    owner_user_id: str | None = None
-    team_user_ids: list[str] | None = None
-
-
-class Supporter(StrictBody):
-    user_id: str | None = None
-    external_name: str | None = None
-    organization: str | None = None
-    contribution: str | None = None
-
-    @model_validator(mode="after")
-    def check_identity(self):
-        internal = self.user_id is not None and bool(self.user_id.strip())
-        external = self.external_name is not None and bool(self.external_name.strip())
-        if internal == external or (self.user_id is not None and not internal) or (self.external_name is not None and not external):
-            raise ValueError("Provide exactly one nonblank user_id or external_name")
-        return self
-
-
-class IncidentClose(StrictBody):
-    version: int
-    narrative: str
-    supporters: list[Supporter]
-
-
-class KnowledgeCreate(StrictBody):
-    kind: Literal["technical_doc", "architecture", "library"]
-    module: str
-    title: str
-    body: str
-    department_codes: list[str]
-    source_url: str | None = None
-    version_label: str | None = None
-
-
-class KnowledgeUpdate(StrictBody):
-    kind: Literal["technical_doc", "architecture", "library"] | None = None
-    module: str | None = None
-    title: str | None = None
-    body: str | None = None
-    department_codes: list[str] | None = None
-    source_url: str | None = None
-    version_label: str | None = None
-    is_archived: bool | None = None
-
-
-class ChatRequest(StrictBody):
-    message: str = Field(min_length=1)
-    allow_mutations: bool = False
-
-
-def get_db():
-    """Give each request its own connection; close it after the response."""
+def get_db(request: Request):
+    """Exclusively borrow a remote connection and return it clean after the request."""
     try:
-        connection = connect()
+        connection = request.app.state.db_pool.acquire()
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     try:
+        request.state.db_lease = connection
         yield connection
     finally:
-        connection.close()
+        request.app.state.db_pool.release(connection)
 
 
 def get_actor_id(request: Request, db=Depends(get_db)) -> str:
-    """Verify a bearer token or use an explicitly configured local dev actor."""
+    """Verify an application session and recheck that its user is active."""
     authorization = request.headers.get("Authorization")
     if authorization:
         scheme, _, token = authorization.partition(" ")
@@ -118,8 +62,6 @@ def get_actor_id(request: Request, db=Depends(get_db)) -> str:
             actor_id = claims["sub"]
         except (jwt.PyJWTError, KeyError, TypeError) as exc:
             raise HTTPException(status_code=401, detail="Invalid authorization") from exc
-    elif os.getenv("APP_ENV") == "development" and os.getenv("DEV_ACTOR_ID"):
-        actor_id = os.environ["DEV_ACTOR_ID"]
     else:
         raise HTTPException(status_code=401, detail="Authentication required")
     try:
@@ -127,6 +69,19 @@ def get_actor_id(request: Request, db=Depends(get_db)) -> str:
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail="Unknown or inactive actor") from exc
     return actor_id
+
+
+def get_chat_actor(request: Request):
+    # Release the authentication lease before the long-running chat worker starts.
+    try:
+        lease = request.app.state.db_pool.acquire()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    try:
+        request.state.db_lease = lease
+        return get_actor_id(request, db=lease)
+    finally:
+        request.app.state.db_pool.release(lease)
 
 
 def _origins():
@@ -139,16 +94,34 @@ def _origins():
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    connection = connect()
+    pool = _.state.db_pool
     try:
-        initialize_schema(connection)
+        connection = pool.acquire()
+        try:
+            initialize_schema(connection)
+            _.state.admin_columns = admin.schema_columns(connection)
+        finally:
+            pool.release(connection)
+        yield
     finally:
-        connection.close()
-    yield
+        pool.close()
 
 
 def create_app() -> FastAPI:
     api = FastAPI(title="HandOverDesk API", version="0.1.0", lifespan=lifespan)
+    api.state.db_pool = ConnectionPool(factory=connect)
+    api.state.admin_columns = {}
+
+    @api.middleware("http")
+    async def request_timing(request: Request, call_next):
+        started = perf_counter()
+        response = await call_next(request)
+        elapsed = (perf_counter() - started) * 1000
+        lease = getattr(request.state, "db_lease", None)
+        response.headers["Server-Timing"] = f"app;dur={elapsed:.1f}" + (f", db;dur={lease.db_ms:.1f}" if lease else "")
+        if lease is not None:
+            response.headers["X-DB-Queries"] = str(lease.queries)
+        return response
     api.add_middleware(
         CORSMiddleware,
         allow_origins=_origins(),
@@ -156,6 +129,8 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    api.add_middleware(JsonCompressionMiddleware, minimum_size=1500, compresslevel=5)
 
     def error(status: int, code: str, message: str, details=None):
         return JSONResponse(status_code=status, content={"code": code, "message": message, "details": details or {}})
@@ -166,8 +141,12 @@ def create_app() -> FastAPI:
         return error(exc.status_code, code, str(exc.detail))
 
     @api.exception_handler(RequestValidationError)
-    async def request_error(_: Request, exc: RequestValidationError):
-        return error(422, "validation_error", "Invalid request", {"errors": jsonable_encoder(exc.errors())})
+    async def request_error(request: Request, exc: RequestValidationError):
+        errors = exc.errors()
+        if request.url.path.endswith("/knowledge/uploads") or request.url.path in ("/api/chat", "/api/v1/assistant/queries"):
+            for item in errors:
+                item.pop("input", None)
+        return error(422, "validation_error", "Invalid request", {"errors": jsonable_encoder(errors)})
 
     @api.exception_handler(incidents.NotFound)
     async def absent(_: Request, exc: incidents.NotFound):
@@ -200,6 +179,16 @@ def create_app() -> FastAPI:
     def me(actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
         return row(db.execute("SELECT id,display_name,email,role FROM users WHERE id=?", (actor_id,)))
 
+    @api.post("/api/v1/auth/login")
+    def login(body: LoginBody, db=Depends(get_db)):
+        try:
+            session = password_login(db, body.username, body.password)
+        except PermissionError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="Login is not configured") from exc
+        return JSONResponse(content=session, headers={"Cache-Control": "no-store"})
+
     @api.get("/api/v1/users")
     def users(query: str | None = None, limit: int = Query(25, ge=1, le=100), actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
         pattern = f"%{query.strip()}%" if query else "%"
@@ -211,19 +200,34 @@ def create_app() -> FastAPI:
 
     @api.post("/api/v1/incidents", status_code=201)
     def create_incident(body: IncidentCreate, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
-        return incidents.create_incident(db, actor_id, body.headline, body.details, body.department_codes)
+        return incidents.create_incident(db, actor_id, **body.model_dump())
+
+    @api.get("/api/v1/admin/tables")
+    def admin_tables(actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
+        return admin.list_tables(db, actor_id)
+
+    @api.get("/api/v1/admin/tables/{name}")
+    def admin_table(name: str, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0), actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
+        return admin.read_table(db, actor_id, name, limit=limit, offset=offset, columns=api.state.admin_columns.get(name))
 
     @api.get("/api/v1/incidents")
-    def search_incidents(created_from: str | None = None, created_to: str | None = None, status: str | None = None, department_code: str | None = None, owner_user_id: str | None = None, limit: int = Query(25, ge=1, le=100), cursor: str | None = None, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
-        return incidents.search_incidents(db, actor_id, created_from=created_from, created_to=created_to, status=status, department_code=department_code, owner_user_id=owner_user_id, limit=limit, cursor=cursor)
+    def search_incidents(summary: bool = False, query: str | None = Query(None, max_length=300), created_from: str | None = None, created_to: str | None = None, status: str | None = None, department_code: str | None = None, owner_user_id: str | None = None, limit: int = Query(25, ge=1, le=100), cursor: str | None = None, module: IncidentModule = "retrieval", actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
+        return incidents.search_incidents(db, actor_id, summary=summary, query=query, created_from=created_from, created_to=created_to, status=status, department_code=department_code, owner_user_id=owner_user_id, limit=limit, cursor=cursor, personal=module == "creation", relationship="created" if module == "creation" else "all")
 
     @api.get("/api/v1/incidents/{incident_number}")
-    def get_incident(incident_number: str, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
-        return incidents.get_incident(db, actor_id, incident_number)
+    def get_incident(incident_number: str, module: IncidentModule = "retrieval", actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
+        incident = incidents.get_incident(db, actor_id, incident_number)
+        if module == "creation" and incident["created_by"] != actor_id:
+            raise incidents.NotFound("Incident not found")
+        return incident
 
     @api.get("/api/v1/incidents/{incident_number}/events")
-    def incident_events(incident_number: str, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
-        return incidents.get_incident_events(db, actor_id, incident_number)
+    def incident_events(incident_number: str, summary: bool = False, module: IncidentModule = "retrieval", actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
+        if module == "creation":
+            creator = db.execute("SELECT created_by FROM incidents WHERE incident_number=?", (incident_number,)).fetchone()
+            if creator is None or creator[0] != actor_id:
+                raise incidents.NotFound("Incident not found")
+        return incidents.get_incident_events(db, actor_id, incident_number, summary=summary)
 
     @api.post("/api/v1/incidents/{incident_number}/claim")
     def claim_incident(incident_number: str, body: IncidentClaim, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
@@ -259,25 +263,64 @@ def create_app() -> FastAPI:
     def get_knowledge_document(document_id: int, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
         return knowledge.get_knowledge_document(db, actor_id, document_id)
 
+    @api.post("/api/v1/knowledge/uploads", status_code=201)
+    def upload_knowledge(body: KnowledgeUpload, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
+        actor(db, actor_id, admin=True)
+        return knowledge.save_knowledge_document(db, actor_id, **{
+            "kind":"technical_doc", "module":"knowledge_base", "title":body.kb_name,
+            "kb_name":body.kb_name, "written_by":body.written_by, "body":"",
+            "department_codes":body.department_codes, "attachment":{"filename":body.filename,"data":body.data},
+        })
+
+    @api.get("/api/v1/knowledge/{document_id}/file")
+    def download_knowledge(document_id: int, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
+        attachment = knowledge.get_knowledge_file(db, actor_id, document_id)
+        return Response(content=bytes(attachment["content"]), media_type=attachment["content_type"], headers={
+            "Content-Disposition":"attachment; filename*=UTF-8''" + quote(attachment["filename"], safe=""),
+            "X-Content-Type-Options":"nosniff", "Cache-Control":"private, no-store",
+        })
+
     @api.post("/api/v1/knowledge", status_code=201)
     def save_knowledge_document(body: KnowledgeCreate, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
         return knowledge.save_knowledge_document(db, actor_id, **body.model_dump())
 
     @api.patch("/api/v1/knowledge/{document_id}")
     def update_knowledge_document(document_id: int, body: KnowledgeUpdate, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
-        return knowledge.update_knowledge_document(db, document_id, actor_id, **body.model_dump(exclude_unset=True))
+        result = knowledge.update_knowledge_document(db, document_id, actor_id, **body.model_dump(exclude_unset=True))
+        return result if result is not None else {"id":document_id,"archived":True}
+
+    @api.post("/api/v1/knowledge/requests")
+    def request_document(body: KnowledgeRequest, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
+        data = body.model_dump(exclude_none=True)
+        data["request_text"] = "Knowledge section request: " + (f"DOC-{body.document_id}" if body.document_id is not None else (body.title or ""))
+        return knowledge.request_knowledge_document(db, actor_id, **data)
+
+    @api.get("/api/v1/modules")
+    def modules(actor_id: str = Depends(get_actor_id)):
+        return [{"module":module,"label":label} for module,label in {"creation":"Incident creation","retrieval":"Incident retrieval","assignment":"Incident assignment","rca":"Root cause analysis","updates":"Update incident","tracker":"Tracker","knowledge":"Knowledge"}.items()]
 
     @api.post("/api/chat")
     @api.post("/api/v1/assistant/queries", include_in_schema=False)
-    def chat(body: ChatRequest, actor_id: str = Depends(get_actor_id), db=Depends(get_db)):
-        if not os.getenv("CREWAI_MODEL", "").strip():
-            raise HTTPException(status_code=503, detail="Chat model is not configured")
+    def chat(body: ChatRequest, request: Request, actor_id: str = Depends(get_chat_actor)):
+        if not os.getenv("OPENROUTER_API_KEY", "").strip():
+            raise HTTPException(status_code=503, detail="Set OPENROUTER_API_KEY in backend/.env to enable Chat")
         try:
-            return run_prompt(body.message, connection=db, actor_id=actor_id, allow_mutations=body.allow_mutations)
+            from app.agents.openrouter import OpenRouterError
+            from app.agents.chat import run_chat
+            if body.stream:
+                from app.agents.streaming import stream_chat
+                return StreamingResponse(stream_chat(body, actor_id=actor_id, pool=request.app.state.db_pool), media_type="text/event-stream", headers={"Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"})
+            lease = request.app.state.db_pool.acquire()
+            try:
+                return run_chat(body, connection=lease, actor_id=actor_id)
+            except OpenRouterError as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+            finally:
+                request.app.state.db_pool.release(lease)
         except ModuleNotFoundError as exc:
-            if exc.name != "crewai":
+            if exc.name not in ("crewai", "requests"):
                 raise
-            raise HTTPException(status_code=503, detail="CrewAI is not installed") from exc
+            raise HTTPException(status_code=503, detail="Install backend chat dependencies with pip install -e .[agents]") from exc
 
     return api
 

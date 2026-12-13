@@ -5,14 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "handoverdesk-backend"
 version = "0.1.0"
-description = "HandOverDesk database and deterministic services"
+description = "HandOverDesk direct database workflows and agent chat"
 requires-python = ">=3.11"
-dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "PyJWT>=2,<3"]
+dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "PyJWT>=2,<3", "libsql", "python-dotenv>=1,<2"]
 
 [project.optional-dependencies]
-turso = ["libsql"]
-agents = ["crewai>=1.15.50,<2"]
-test = ["httpx>=0.27,<1"]
+agents = ["crewai>=1.15.50,<2", "requests>=2.32,<3"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

@@ -56,7 +56,12 @@ def transaction(connection):
 
 
 def actor(connection, user_id, admin=False):
-    user = row(connection.execute("SELECT id,role FROM users WHERE id=? AND is_active=1", (user_id,)))
+    cache = getattr(connection, "actor_cache", None)
+    user = cache.get(user_id) if cache is not None else None
+    if user is None:
+        user = row(connection.execute("SELECT id,role FROM users WHERE id=? AND is_active=1", (user_id,)))
+        if user is not None and cache is not None:
+            cache[user_id] = user
     if user is None:
         raise PermissionError("Authenticated active user required")
     if admin and user["role"] != "admin":

@@ -13,19 +13,19 @@ def _department(connection, department_code):
 
 
 def incident_summary(connection, actor_id, start, end, department_code=None):
-    actor(connection, actor_id, admin=True)
+    actor(connection, actor_id)
     require_range(start, end)
     clause, extra = _department(connection, department_code)
     created = connection.execute("SELECT count(*) FROM incidents i WHERE i.created_at>=? AND i.created_at<?" + clause, (start, end, *extra)).fetchone()[0]
     completed = connection.execute("SELECT count(*) FROM incidents i WHERE i.completed_at>=? AND i.completed_at<?" + clause, (start, end, *extra)).fetchone()[0]
-    by_status = {status: 0 for status in ("open", "in_progress", "completed")}
-    for status, count in connection.execute("SELECT i.status,count(*) FROM incidents i WHERE i.created_at>=? AND i.created_at<?" + clause + " GROUP BY i.status", (start, end, *extra)):
+    by_status = {status: 0 for status in ("open", "assigned", "pending", "completed")}
+    for status, count in connection.execute("SELECT i.status,count(*) FROM incidents i WHERE i.created_at>=? AND i.created_at<?" + clause + " GROUP BY i.status", (start, end, *extra)).fetchall():
         by_status[status] = count
     return {"created": created, "completed": completed, "by_status": by_status}
 
 
 def incident_timeseries(connection, actor_id, start, end, bucket="day", department_code=None):
-    actor(connection, actor_id, admin=True)
+    actor(connection, actor_id)
     require_range(start, end)
     if bucket not in ("day", "month"):
         raise ValueError("bucket must be day or month")
@@ -40,9 +40,8 @@ def incident_timeseries(connection, actor_id, start, end, bucket="day", departme
 
 
 def person_activity(connection, actor_id, user_id, start=None, end=None):
-    user = actor(connection, actor_id)
-    if actor_id != user_id and user["role"] != "admin":
-        raise PermissionError("Only self or admin can read person activity")
+    actor(connection, actor_id)
+    actor(connection, user_id)
     if end is None:
         end = datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00.000Z")
         year, month = map(int, end[:7].split("-"))
