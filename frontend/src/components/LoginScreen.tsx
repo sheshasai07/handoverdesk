@@ -4,27 +4,38 @@ import { ApiClient, ApiError } from '../api/client'
 import type { User } from '../api/client'
 import { BrandMark, Notice } from './Shared'
 
+const demoAccounts = [
+  { username: 'aarav.mehta', name: 'Aarav Mehta', label: 'Demo admin' },
+  { username: 'maya.rao', name: 'Maya Rao', label: 'Demo user' },
+]
+
 export function LoginScreen({
   baseUrl,
   onLogin,
 }: {
   baseUrl: string
-  onLogin: (user: User, token: string | null) => void
+  onLogin: (user: User, token: string) => void
 }) {
-  const [token, setToken] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const card = useRef<HTMLDivElement>(null)
+  const signingIn = useRef(false)
 
-  async function authenticate(value: string | null) {
+  async function authenticate(loginUsername = username.trim(), loginPassword = password) {
+    if (signingIn.current) return
+    signingIn.current = true
     setBusy(true)
     setError('')
     try {
-      const user = await new ApiClient(baseUrl, () => value).me()
-      onLogin(user, value)
+      const session = await new ApiClient(baseUrl).login(loginUsername, loginPassword)
+      setPassword('')
+      onLogin(session.user, session.access_token)
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Could not sign in. Please try again.')
     } finally {
+      signingIn.current = false
       setBusy(false)
     }
   }
@@ -45,7 +56,7 @@ export function LoginScreen({
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (token.trim()) void authenticate(token.trim())
+    if (username.trim() && password && !busy) void authenticate()
   }
 
   return (
@@ -70,24 +81,44 @@ export function LoginScreen({
           <div className="login-card" ref={card}>
             <div className="login-card-top"><span className="mini-icon">H</span><span>HANDOVERDESK / ACCESS</span></div>
             <h2>Welcome back</h2>
-            <p>Sign in with an access token issued for your account.</p>
+            <p>Sign in with your username or email and password.</p>
             <form onSubmit={submit}>
-              <label htmlFor="access-token">Access token</label>
+              <label htmlFor="username">Username or email</label>
               <input
-                id="access-token"
-                type="password"
-                autoComplete="off"
-                placeholder="Paste your bearer token"
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
+                id="username"
+                type="text"
+                autoComplete="username"
+                placeholder="Enter your username or email"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                maxLength={254}
+                disabled={busy}
+                autoCapitalize="none"
+                spellCheck={false}
                 required
               />
-              <button className="button button-primary login-submit" type="submit" disabled={busy}>{busy ? 'Connecting…' : 'Enter workspace'}<span aria-hidden="true">↗</span></button>
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                maxLength={1024}
+                disabled={busy}
+                required
+              />
+              <button className="button button-primary login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<span aria-hidden="true">↗</span></button>
             </form>
-            {import.meta.env.DEV && <><div className="login-divider"><span>or</span></div>
-            <button className="button button-ghost dev-button" type="button" onClick={() => void authenticate(null)} disabled={busy}>Continue with local development session</button></>}
+            <div className="login-demo-accounts">
+              <p>Explore the demo</p>
+              <div className="login-demo-buttons">
+                {demoAccounts.map((account) => <button className="button button-ghost demo-login-button" key={account.username} type="button" disabled={busy} aria-label={`Sign in as ${account.label.toLowerCase()}, ${account.name}`} onClick={() => void authenticate(account.username, 'welcome@1')}><strong>{account.label}</strong><span>{account.name}</span></button>)}
+              </div>
+            </div>
             {error && <Notice message={error} />}
-            <div className="login-foot">Encrypted session · Your token stays in this browser tab</div>
+            <div className="login-foot">Your session stays in this browser tab</div>
           </div>
           <div className="float-label float-label-bottom" aria-hidden="true"><span className="float-line" /> Built for the next shift</div>
         </div>

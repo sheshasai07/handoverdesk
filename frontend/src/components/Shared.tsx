@@ -16,7 +16,7 @@ export function BrandMark({ large = false }: { large?: boolean }) {
 }
 
 export function StatusBadge({ status }: { status: Incident['status'] }) {
-  const label = status === 'in_progress' ? 'In progress' : status === 'completed' ? 'Completed' : 'Open'
+  const label = { open: 'Open', assigned: 'Assigned', pending: 'Pending', completed: 'Completed' }[status]
   return <span className={`status status-${status}`}><span className="status-dot" />{label}</span>
 }
 
