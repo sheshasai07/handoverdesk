@@ -85,10 +85,17 @@ def get_chat_actor(request: Request):
 
 
 def _origins():
-    local = ["http://localhost:5173", "http://127.0.0.1:5173"] if os.getenv("APP_ENV") == "development" else []
-    configured = [value.strip().rstrip("/") for value in os.getenv("FRONTEND_ORIGINS", "").split(",") if value.strip()]
+    local = ["https://handdesk-1.onrender.com", "http://localhost:5173"]
+    if os.getenv("APP_ENV") == "development":
+        local.append("http://127.0.0.1:5173")
+    configured = [
+        value.strip().rstrip("/")
+        for name in ("FRONTEND_ORIGINS", "CORS_ORIGINS")
+        for value in os.getenv(name, "").split(",")
+        if value.strip()
+    ]
     if any(not origin.startswith(("https://", "http://")) or "*" in origin for origin in configured):
-        raise ValueError("FRONTEND_ORIGINS must contain explicit HTTP(S) origins")
+        raise ValueError("CORS origins must contain explicit HTTP(S) origins")
     return list(dict.fromkeys([*local, *configured]))
 
 
@@ -122,14 +129,6 @@ def create_app() -> FastAPI:
         if lease is not None:
             response.headers["X-DB-Queries"] = str(lease.queries)
         return response
-    api.add_middleware(
-        CORSMiddleware,
-        allow_origins=_origins(),
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
-    )
-
     api.add_middleware(JsonCompressionMiddleware, minimum_size=1500, compresslevel=5)
 
     def error(status: int, code: str, message: str, details=None):
@@ -321,6 +320,13 @@ def create_app() -> FastAPI:
                 raise
             raise HTTPException(status_code=503, detail="Install backend chat dependencies with pip install -e .[agents]") from exc
 
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=_origins(),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     return api
 
 
