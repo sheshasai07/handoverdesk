@@ -1,0 +1,43 @@
+Closed incident Chat regression: INC-82652A8E1EBE
+All runs were from backend/. The pytest fixture opens sqlite3.connect(":memory:")
+and clears TURSO_DATABASE_URL and TURSO_AUTH_TOKEN; no .db file or Turso was used.
+
+1. Failing test before the fix
+Command: .\.venv\Scripts\python.exe -m pytest -q tests/test_chat_closed_incident.py
+
+F                                                                        [100%]
+================================== FAILURES ===================================
+______ test_chat_reclose_reports_already_completed_without_second_write _______
+
+>       with pytest.raises(incidents.Conflict, match="already completed"):
+E       AssertionError: Regex pattern did not match.
+E         Expected regex: 'already completed'
+E         Actual message: 'Incident is not assigned at the supplied version'
+
+tests\test_chat_closed_incident.py:24: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_chat_closed_incident.py::test_chat_reclose_reports_already_completed_without_second_write
+1 failed in 0.97s
+
+2. Smallest fix in backend/app/services/incidents.py
+
+@@ -250,6 +250,8 @@ def close_incident(connection, incident_number, actor_id, version, narrative, supporters):
+     with transaction(connection):
+         _access(connection, actor_id, incident_id, write=True)
+         before = _snapshot(connection, incident_id)
++        if before["status"] == "completed":
++            raise Conflict("Incident is already completed")
+         if before["status"] not in ("assigned", "pending") or before["owner_user_id"] is None or before["version"] != version:
+             raise Conflict("Incident is not assigned at the supplied version")
+
+3. Passing test after the fix
+Command: .\.venv\Scripts\python.exe -m pytest -q tests/test_chat_closed_incident.py
+
+.                                                                        [100%]
+1 passed in 0.53s
+
+4. Passing full backend suite after the fix
+Command: .\.venv\Scripts\python.exe -m pytest -q tests
+
+........                                                                 [100%]
+8 passed in 0.74s

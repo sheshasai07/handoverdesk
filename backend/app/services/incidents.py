@@ -250,6 +250,8 @@ def close_incident(connection, incident_number, actor_id, version, narrative, su
     with transaction(connection):
         _access(connection, actor_id, incident_id, write=True)
         before = _snapshot(connection, incident_id)
+        if before["status"] == "completed":
+            raise Conflict("Incident is already completed")
         if before["status"] not in ("assigned", "pending") or before["owner_user_id"] is None or before["version"] != version:
             raise Conflict("Incident is not assigned at the supplied version")
         if actor_id != before["owner_user_id"] and user["role"] != "admin":
